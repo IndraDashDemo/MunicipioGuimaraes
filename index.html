@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Município de Guimarães — Dashboard</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --card2: #f8fafc;
+    --primary: #2563eb;
+    --secondary: #7c3aed;
+    --accent: #d97706;
+    --success: #059669;
+    --danger: #dc2626;
+    --text: #1e293b;
+    --muted: #64748b;
+    --border: #e2e8f0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  /* HEADER */
+  header {
+    position: sticky; top: 0; z-index: 100;
+    background: #ffffff;
+    border-bottom: 2px solid var(--border);
+    padding: 14px 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 1px 8px rgba(0,0,0,0.07);
+  }
+  .header-left { display: flex; align-items: center; gap: 12px; }
+  .flag { font-size: 28px; }
+  .header-title h1 { font-size: 1.3rem; font-weight: 700; color: var(--primary); letter-spacing: 0.02em; }
+  .header-title .breadcrumb { font-size: 0.75rem; color: var(--muted); }
+  .live-badge {
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(52,211,153,0.12); border: 1px solid var(--success);
+    border-radius: 20px; padding: 4px 12px; font-size: 0.72rem; color: var(--success);
+  }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* MAIN LAYOUT */
+  main { max-width: 1400px; margin: 0 auto; padding: 20px 16px 40px; }
+
+  /* KPI CARDS */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px; margin-bottom: 20px;
+  }
+  .kpi-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 18px 20px;
+    position: relative; overflow: hidden;
+    transition: transform 0.2s, box-shadow 0.2s;
+    box-shadow: 0 1px 6px rgba(0,0,0,0.06);
+  }
+  .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,0.1); }
+  .kpi-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  }
+  .kpi-card.blue::before { background: var(--primary); }
+  .kpi-card.purple::before { background: var(--secondary); }
+  .kpi-card.amber::before { background: var(--accent); }
+  .kpi-card.green::before { background: var(--success); }
+  .kpi-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; }
+  .kpi-value { font-size: 1.9rem; font-weight: 700; line-height: 1; }
+  .kpi-value.blue { color: var(--primary); }
+  .kpi-value.purple { color: var(--secondary); }
+  .kpi-value.amber { color: var(--accent); }
+  .kpi-value.green { color: var(--success); }
+  .kpi-sub { font-size: 0.72rem; color: var(--muted); margin-top: 6px; }
+
+  /* CHART GRID */
+  .row { display: grid; gap: 16px; margin-bottom: 16px; }
+  .row-2 { grid-template-columns: 3fr 2fr; }
+  .row-2b { grid-template-columns: 1fr 1fr; }
+  .row-2c { grid-template-columns: 1fr 1fr; }
+  .row-1 { grid-template-columns: 1fr; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 20px 22px;
+    box-shadow: 0 1px 6px rgba(0,0,0,0.06);
+  }
+  .card-title {
+    font-size: 0.82rem; font-weight: 600; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card-title .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .card-title .dot.blue { background: var(--primary); }
+  .card-title .dot.purple { background: var(--secondary); }
+  .card-title .dot.amber { background: var(--accent); }
+  .card-title .dot.green { background: var(--success); }
+
+  /* AMENITIES GRID */
+  .amenity-grid {
+    display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px;
+  }
+  .amenity-item {
+    background: var(--card2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 8px; text-align: center;
+    transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  .amenity-item:hover, .amenity-item:active { transform: translateY(-3px); border-color: var(--primary); box-shadow: 0 6px 20px rgba(96,165,250,0.15); }
+  .amenity-hint { font-size: 0.65rem; color: var(--muted); margin-top: 10px; text-align: center; opacity: 0.7; }
+
+  /* MAP MODAL */
+  .map-modal {
+    display: none; position: fixed; inset: 0; z-index: 2000;
+    background: rgba(0,0,0,0.72); align-items: center; justify-content: center;
+    padding: 16px;
+  }
+  .map-modal.open { display: flex; }
+  .map-modal-inner {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; width: 100%; max-width: 960px;
+    height: min(82vh, 680px);
+    display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 16px 48px rgba(0,0,0,0.2);
+  }
+  .map-modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .map-modal-title { font-size: 0.88rem; font-weight: 600; color: var(--primary); }
+  .map-modal-close {
+    background: none; border: none; color: var(--muted); cursor: pointer;
+    font-size: 1.5rem; line-height: 1; padding: 4px 8px; transition: color 0.15s;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  .map-modal-close:hover { color: var(--text); }
+  #amenity-map { flex: 1; min-height: 0; width: 100%; }
+  .map-no-data {
+    display: none; position: absolute; inset: 0; align-items: center;
+    justify-content: center; font-size: 0.85rem; color: var(--muted);
+    background: rgba(248,250,252,0.92); z-index: 10; text-align: center; gap: 8px; flex-direction: column;
+  }
+  .map-no-data.visible { display: flex; }
+  @media (max-width: 600px) {
+    .map-modal { padding: 0; align-items: flex-end; }
+    .map-modal-inner {
+      border-radius: 16px 16px 0 0; width: 100%; max-width: 100%;
+      height: 88vh; border-bottom: none;
+    }
+  }
+  .amenity-icon { font-size: 1.8rem; margin-bottom: 6px; }
+  .amenity-count { font-size: 1.4rem; font-weight: 700; color: var(--primary); }
+  .amenity-label { font-size: 0.65rem; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .amenity-loading { text-align: center; color: var(--muted); padding: 20px; font-size: 0.85rem; }
+  .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 6px; vertical-align: middle; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* WEATHER */
+  .weather-current {
+    display: flex; align-items: center; gap: 16px; margin-bottom: 18px;
+    padding-bottom: 16px; border-bottom: 1px solid var(--border);
+  }
+  .weather-icon { font-size: 3rem; }
+  .weather-temp { font-size: 2.8rem; font-weight: 700; color: var(--primary); line-height: 1; }
+  .weather-desc { font-size: 0.82rem; color: var(--muted); margin-top: 4px; }
+  .weather-meta { display: flex; gap: 14px; margin-top: 6px; font-size: 0.75rem; color: var(--muted); }
+  .weather-meta span { display: flex; align-items: center; gap: 4px; }
+  .weather-loading { color: var(--muted); font-size: 0.85rem; }
+
+  /* KEY FACTS */
+  .facts-list { list-style: none; }
+  .facts-list li {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.8rem;
+  }
+  .facts-list li:last-child { border-bottom: none; }
+  .facts-list .fact-label { color: var(--muted); }
+  .facts-list .fact-value { font-weight: 600; color: var(--text); }
+
+  /* SVG TOOLTIPS */
+  .tooltip {
+    position: fixed; z-index: 999;
+    background: #1e293b; border: 1px solid #334155;
+    border-radius: 8px; padding: 8px 12px; font-size: 0.78rem;
+    color: #e2e8f0; pointer-events: none; max-width: 200px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+    transition: opacity 0.15s;
+  }
+  .tooltip-title { font-weight: 700; color: #93c5fd; margin-bottom: 3px; }
+
+  /* SVG base */
+  svg text { font-family: 'Segoe UI', system-ui, sans-serif; }
+  .axis path, .axis line { stroke: var(--border); }
+  .axis text { fill: var(--muted); font-size: 11px; }
+  .grid line { stroke: #cbd5e1; stroke-dasharray: 3,3; stroke-opacity: 0.7; }
+  .grid path { stroke: none; }
+
+  /* FOOTER */
+  footer {
+    text-align: center; padding: 24px; font-size: 0.72rem; color: var(--muted);
+    border-top: 1px solid var(--border); margin-top: 10px;
+    background: var(--card);
+  }
+  footer a { color: var(--primary); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+
+  /* RESPONSIVE */
+  @media (max-width: 1200px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .amenity-grid { grid-template-columns: repeat(4, 1fr); }
+  }
+  @media (max-width: 900px) {
+    .row-2, .row-2b, .row-2c { grid-template-columns: 1fr; }
+    .amenity-grid { grid-template-columns: repeat(4, 1fr); }
+  }
+  @media (max-width: 768px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .amenity-grid { grid-template-columns: repeat(2, 1fr); }
+    header { padding: 10px 14px; }
+    .header-title h1 { font-size: 1rem; }
+    main { padding: 12px 10px 30px; }
+  }
+  @media (max-width: 480px) {
+    .kpi-grid { grid-template-columns: 1fr 1fr; }
+    .kpi-value { font-size: 1.4rem; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <span class="flag">🇵🇹</span>
+    <div class="header-title">
+      <h1>Município de Guimarães</h1>
+      <div class="breadcrumb">Portugal · Braga · Ave NUTS III · Dashboard Interativo</div>
+    </div>
+  </div>
+  <div class="live-badge">
+    <span class="live-dot"></span>
+    <span>LIVE DATA</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- KPI CARDS -->
+  <div class="kpi-grid">
+    <div class="kpi-card blue">
+      <div class="kpi-label">População (2021)</div>
+      <div class="kpi-value blue">156 980</div>
+      <div class="kpi-sub">Censo INE 2021 · −0.7% vs 2011</div>
+    </div>
+    <div class="kpi-card purple">
+      <div class="kpi-label">Área do Município</div>
+      <div class="kpi-value purple">241 km²</div>
+      <div class="kpi-sub">69 freguesias · NUT III Ave</div>
+    </div>
+    <div class="kpi-card amber">
+      <div class="kpi-label">Densidade Populacional</div>
+      <div class="kpi-value amber">651</div>
+      <div class="kpi-sub">hab/km² · acima da média nacional</div>
+    </div>
+    <div class="kpi-card green">
+      <div class="kpi-label">Taxa de Desemprego</div>
+      <div class="kpi-value green">6.8%</div>
+      <div class="kpi-sub">Região Ave · INE 2021</div>
+    </div>
+  </div>
+
+  <!-- ROW 1: Population Trend + Employment Donut -->
+  <div class="row row-2">
+    <div class="card">
+      <div class="card-title"><span class="dot blue"></span>Evolução Populacional — 1981 a 2021</div>
+      <div id="pop-chart"></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="dot purple"></span>Emprego por Setor (2021)</div>
+      <div id="donut-chart"></div>
+    </div>
+  </div>
+
+  <!-- ROW 2: Age + Education -->
+  <div class="row row-2b">
+    <div class="card">
+      <div class="card-title"><span class="dot amber"></span>Distribuição Etária — Censo 2021</div>
+      <div id="age-chart"></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="dot green"></span>Nível de Escolaridade (pop. 15+, 2021)</div>
+      <div id="edu-chart"></div>
+    </div>
+  </div>
+
+  <!-- ROW 3: Amenities (full width) -->
+  <div class="row row-1">
+    <div class="card">
+      <div class="card-title"><span class="dot blue"></span>Equipamentos Municipais — OpenStreetMap (tempo real)</div>
+      <div id="amenities-container">
+        <div class="amenity-loading"><span class="spinner"></span>A carregar dados OSM…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ROW 4: GDP + Weather -->
+  <div class="row row-2c">
+    <div class="card">
+      <div class="card-title"><span class="dot amber"></span>PIB per Capita — Ave NUTS III (€ mil)</div>
+      <div id="gdp-chart"></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="dot green"></span>Meteorologia — Guimarães (tempo real)</div>
+      <div id="weather-widget">
+        <div class="weather-loading"><span class="spinner"></span>A carregar meteorologia…</div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  Dashboard criado com <a href="https://d3js.org/" target="_blank">D3.js v7</a> ·
+  Dados demográficos: <a href="https://www.ine.pt/" target="_blank">INE Portugal</a> (Censos 1981–2021) ·
+  Meteorologia: <a href="https://open-meteo.com/" target="_blank">Open-Meteo API</a> ·
+  Equipamentos: <a href="https://www.openstreetmap.org/" target="_blank">OpenStreetMap / Overpass API</a> ·
+  &copy; 2026 — Dados de uso livre
+</footer>
+
+<!-- Shared tooltip -->
+<div class="tooltip" id="tooltip" style="opacity:0; position:fixed; pointer-events:none;"></div>
+
+<!-- Amenity Map Modal -->
+<div class="map-modal" id="map-modal" onclick="handleMapModalClick(event)">
+  <div class="map-modal-inner">
+    <div class="map-modal-header">
+      <span class="map-modal-title" id="map-modal-title"></span>
+      <button class="map-modal-close" onclick="closeAmenityMap()" title="Fechar">&#x2715;</button>
+    </div>
+    <div style="position:relative; flex:1; min-height:0; display:flex; flex-direction:column;">
+      <div id="amenity-map"></div>
+      <div class="map-no-data" id="map-no-data">
+        <div style="font-size:2rem;">📍</div>
+        <div>Sem coordenadas disponíveis para este tipo de equipamento.</div>
+        <div style="font-size:0.75rem;">Os dados de posição são carregados da API Overpass (OSM).</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── EMBEDDED DATA ───────────────────────────────────────────────────────────
+const popData = [
+  {year: 1981, pop: 146473},
+  {year: 1991, pop: 153285},
+  {year: 2001, pop: 159576},
+  {year: 2011, pop: 158124},
+  {year: 2021, pop: 156980},
+];
+
+const ageData = [
+  {group: '0–14',  value: 19497},
+  {group: '15–24', value: 15132},
+  {group: '25–34', value: 17832},
+  {group: '35–44', value: 22453},
+  {group: '45–54', value: 24675},
+  {group: '55–64', value: 21893},
+  {group: '65–74', value: 18302},
+  {group: '75+',   value: 17196},
+];
+
+const sectorData = [
+  {sector: 'Serviços',      pct: 47.2},
+  {sector: 'Indústria',     pct: 41.8},
+  {sector: 'Construção',    pct: 7.2},
+  {sector: 'Agricultura',   pct: 3.8},
+];
+
+const eduData = [
+  {level: 'Ensino Superior',  pct: 23.1},
+  {level: 'Secundário',       pct: 21.8},
+  {level: '3.º Ciclo',        pct: 19.4},
+  {level: '2.º Ciclo',        pct: 15.2},
+  {level: '1.º Ciclo',        pct: 14.6},
+  {level: 'Sem escolaridade', pct: 5.9},
+];
+
+const gdpData = [
+  {year: 2016, gdp: 14.2},
+  {year: 2017, gdp: 15.1},
+  {year: 2018, gdp: 16.3},
+  {year: 2019, gdp: 17.1},
+  {year: 2020, gdp: 15.8},
+  {year: 2021, gdp: 17.4},
+];
+
+const amenityFallback = {
+  school:     42,
+  hospital:    3,
+  pharmacy:   38,
+  restaurant: 187,
+  bank:        22,
+  fuel:        18,
+  library:      7,
+  museum:      12,
+};
+
+// ─── TOOLTIP HELPER ───────────────────────────────────────────────────────────
+const tooltip = document.getElementById('tooltip');
+function showTooltip(e, html) {
+  tooltip.innerHTML = html;
+  tooltip.style.opacity = '1';
+  moveTooltip(e);
+}
+function moveTooltip(e) {
+  const pad = 14, tw = 200, th = 80;
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if (x + tw > window.innerWidth)  x = e.clientX - tw - pad;
+  if (y + th > window.innerHeight) y = e.clientY - th - pad;
+  tooltip.style.left = x + 'px';
+  tooltip.style.top  = y + 'px';
+}
+function hideTooltip() { tooltip.style.opacity = '0'; }
+
+// ─── COLOR PALETTE ────────────────────────────────────────────────────────────
+const C = {
+  primary:   '#2563eb',
+  secondary: '#7c3aed',
+  accent:    '#d97706',
+  success:   '#059669',
+  danger:    '#dc2626',
+  muted:     '#64748b',
+  border:    '#e2e8f0',
+};
+const donutColors = ['#2563eb','#7c3aed','#d97706','#059669'];
+
+// ─── HELPER: get container width ─────────────────────────────────────────────
+function cw(id) {
+  return document.getElementById(id).getBoundingClientRect().width || 400;
+}
+
+// ─── 1. POPULATION LINE CHART ─────────────────────────────────────────────────
+function drawPopChart() {
+  const container = document.getElementById('pop-chart');
+  const W = container.getBoundingClientRect().width || 500;
+  const margin = {top: 20, right: 30, bottom: 40, left: 72};
+  const width  = W - margin.left - margin.right;
+  const height = 220;
+
+  const svg = d3.select('#pop-chart').append('svg')
+    .attr('width', W).attr('height', height + margin.top + margin.bottom)
+    .style('overflow', 'visible');
+
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  const x = d3.scaleLinear().domain([1981, 2021]).range([0, width]);
+  const y = d3.scaleLinear()
+    .domain([d3.min(popData, d => d.pop) * 0.97, d3.max(popData, d => d.pop) * 1.03])
+    .range([height, 0]);
+
+  // Grid
+  g.append('g').attr('class', 'grid')
+    .call(d3.axisLeft(y).ticks(5).tickSize(-width).tickFormat(''));
+
+  // Gradient
+  const defs = svg.append('defs');
+  const grad = defs.append('linearGradient')
+    .attr('id', 'pop-grad').attr('x1','0').attr('y1','0').attr('x2','0').attr('y2','1');
+  grad.append('stop').attr('offset','0%').attr('stop-color', C.primary).attr('stop-opacity', 0.18);
+  grad.append('stop').attr('offset','100%').attr('stop-color', C.primary).attr('stop-opacity', 0.01);
+
+  // Area
+  const area = d3.area()
+    .x(d => x(d.year)).y0(height).y1(d => y(d.pop))
+    .curve(d3.curveMonotoneX);
+  g.append('path').datum(popData)
+    .attr('fill', 'url(#pop-grad)').attr('d', area);
+
+  // Line
+  const line = d3.line()
+    .x(d => x(d.year)).y(d => y(d.pop))
+    .curve(d3.curveMonotoneX);
+  const path = g.append('path').datum(popData)
+    .attr('fill', 'none').attr('stroke', C.primary)
+    .attr('stroke-width', 2.5).attr('d', line);
+
+  // Stroke-dasharray animation
+  const totalLen = path.node().getTotalLength();
+  path.attr('stroke-dasharray', totalLen).attr('stroke-dashoffset', totalLen)
+    .transition().duration(1400).ease(d3.easeQuadInOut)
+    .attr('stroke-dashoffset', 0);
+
+  // Dots
+  g.selectAll('.dot').data(popData).join('circle')
+    .attr('class', 'dot')
+    .attr('cx', d => x(d.year)).attr('cy', d => y(d.pop))
+    .attr('r', 5).attr('fill', C.primary).attr('stroke', '#ffffff').attr('stroke-width', 2)
+    .style('cursor', 'pointer')
+    .on('mouseover', (e, d) => showTooltip(e,
+      `<div class="tooltip-title">${d.year}</div>
+       <div>Pop: <b>${d3.format(',')(d.pop)}</b> hab.</div>`))
+    .on('mousemove', moveTooltip)
+    .on('mouseout', hideTooltip);
+
+  // Axes
+  g.append('g').attr('class', 'axis').attr('transform', `translate(0,${height})`)
+    .call(d3.axisBottom(x).tickValues(popData.map(d=>d.year)).tickFormat(d3.format('d')));
+  g.append('g').attr('class', 'axis')
+    .call(d3.axisLeft(y).ticks(5).tickFormat(d => d3.format(',')(d)));
+}
+
+// ─── 2. EMPLOYMENT DONUT ──────────────────────────────────────────────────────
+function drawDonutChart() {
+  const container = document.getElementById('donut-chart');
+  const W = container.getBoundingClientRect().width || 300;
+  const size = Math.min(W, 280);
+  const margin = {top: 10, right: 10, bottom: 10, left: 10};
+  const r = (size - margin.left - margin.right) / 2;
+  const innerR = r * 0.55;
+
+  const svg = d3.select('#donut-chart').append('svg')
+    .attr('width', W).attr('height', size);
+
+  const g = svg.append('g')
+    .attr('transform', `translate(${W/2}, ${size/2})`);
+
+  const pie = d3.pie().value(d => d.pct).sort(null);
+  const arc = d3.arc().innerRadius(innerR).outerRadius(r);
+  const arcHover = d3.arc().innerRadius(innerR).outerRadius(r + 10);
+
+  const arcs = g.selectAll('.arc').data(pie(sectorData)).join('g').attr('class', 'arc');
+
+  arcs.append('path')
+    .attr('fill', (d, i) => donutColors[i])
+    .attr('stroke', '#ffffff').attr('stroke-width', 2)
+    .style('cursor', 'pointer')
+    .attr('d', arc)
+    .transition().duration(900).ease(d3.easeBackOut)
+    .attrTween('d', function(d) {
+      const interp = d3.interpolate({startAngle: 0, endAngle: 0}, d);
+      return t => arc(interp(t));
+    });
+
+  arcs.selectAll('path')
+    .on('mouseover', function(e, d) {
+      d3.select(this).transition().duration(120).attr('d', arcHover);
+      showTooltip(e,
+        `<div class="tooltip-title">${d.data.sector}</div>
+         <div><b>${d.data.pct}%</b> do emprego</div>`);
+    })
+    .on('mousemove', moveTooltip)
+    .on('mouseout', function(e, d) {
+      d3.select(this).transition().duration(120).attr('d', arc);
+      hideTooltip();
+    });
+
+  // Center label
+  g.append('text').attr('text-anchor', 'middle').attr('dy', '-0.2em')
+    .attr('fill', C.muted).attr('font-size', '11px').text('Emprego');
+  g.append('text').attr('text-anchor', 'middle').attr('dy', '1.2em')
+    .attr('fill', C.primary).attr('font-size', '13px').attr('font-weight', '700').text('2021');
+
+  // Legend
+  const legend = svg.append('g')
+    .attr('transform', `translate(${W/2 - r}, ${size - 10})`);
+  // (legend would overflow; use separate div if needed, kept minimal)
+
+  // Side legend boxes
+  const legData = sectorData.map((d,i) => ({...d, color: donutColors[i]}));
+  const legX = W/2 + r + 14;
+  const legStartY = size/2 - (legData.length * 22)/2;
+  if (legX + 100 < W) {
+    legData.forEach((d, i) => {
+      const gy = legStartY + i * 22;
+      svg.append('rect').attr('x', legX).attr('y', gy)
+        .attr('width', 10).attr('height', 10).attr('rx', 2)
+        .attr('fill', d.color);
+      svg.append('text').attr('x', legX + 14).attr('y', gy + 9)
+        .attr('fill', C.muted).attr('font-size', '11px')
+        .text(`${d.sector} ${d.pct}%`);
+    });
+  }
+}
+
+// ─── 3. AGE HORIZONTAL BAR ───────────────────────────────────────────────────
+function drawAgeChart() {
+  const container = document.getElementById('age-chart');
+  const W = container.getBoundingClientRect().width || 400;
+  const margin = {top: 8, right: 60, bottom: 30, left: 62};
+  const width  = W - margin.left - margin.right;
+  const height = 220;
+
+  const svg = d3.select('#age-chart').append('svg')
+    .attr('width', W).attr('height', height + margin.top + margin.bottom);
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  const x = d3.scaleLinear().domain([0, d3.max(ageData, d => d.value)]).range([0, width]);
+  const y = d3.scaleBand().domain(ageData.map(d => d.group)).range([0, height]).padding(0.22);
+
+  // Grid
+  g.append('g').attr('class', 'grid')
+    .call(d3.axisBottom(x).ticks(5).tickSize(height).tickFormat(''))
+    .attr('transform', 'translate(0,0)');
+
+  // Bars
+  g.selectAll('.bar').data(ageData).join('rect')
+    .attr('class', 'bar')
+    .attr('y', d => y(d.group))
+    .attr('height', y.bandwidth())
+    .attr('x', 0).attr('width', 0)
+    .attr('fill', C.accent).attr('rx', 3)
+    .style('cursor', 'pointer')
+    .on('mouseover', (e, d) => showTooltip(e,
+      `<div class="tooltip-title">Grupo ${d.group}</div>
+       <div><b>${d3.format(',')(d.value)}</b> pessoas</div>
+       <div>${((d.value/156980)*100).toFixed(1)}% da pop.</div>`))
+    .on('mousemove', moveTooltip)
+    .on('mouseout', hideTooltip)
+    .transition().duration(800).delay((d,i) => i * 60)
+    .attr('width', d => x(d.value));
+
+  // Value labels
+  g.selectAll('.bar-label').data(ageData).join('text')
+    .attr('class', 'bar-label')
+    .attr('y', d => y(d.group) + y.bandwidth()/2 + 4)
+    .attr('x', d => x(d.value) + 5)
+    .attr('fill', C.muted).attr('font-size', '10px')
+    .attr('opacity', 0)
+    .text(d => d3.format(',')(d.value))
+    .transition().delay(800).duration(300).attr('opacity', 1);
+
+  // Axes
+  g.append('g').attr('class', 'axis').attr('transform', `translate(0,${height})`)
+    .call(d3.axisBottom(x).ticks(4).tickFormat(d => d3.format('~s')(d)));
+  g.append('g').attr('class', 'axis').call(d3.axisLeft(y));
+}
+
+// ─── 4. EDUCATION HORIZONTAL BAR ─────────────────────────────────────────────
+function drawEduChart() {
+  const container = document.getElementById('edu-chart');
+  const W = container.getBoundingClientRect().width || 400;
+  const margin = {top: 8, right: 55, bottom: 30, left: 120};
+  const width  = W - margin.left - margin.right;
+  const height = 220;
+
+  const sorted = [...eduData].sort((a,b) => b.pct - a.pct);
+
+  const svg = d3.select('#edu-chart').append('svg')
+    .attr('width', W).attr('height', height + margin.top + margin.bottom);
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  const x = d3.scaleLinear().domain([0, d3.max(sorted, d => d.pct) * 1.1]).range([0, width]);
+  const y = d3.scaleBand().domain(sorted.map(d => d.level)).range([0, height]).padding(0.22);
+
+  g.append('g').attr('class', 'grid')
+    .call(d3.axisBottom(x).ticks(5).tickSize(height).tickFormat(''))
+    .attr('transform', 'translate(0,0)');
+
+  const colorScale = d3.scaleLinear().domain([0, sorted.length-1])
+    .range([C.success, C.secondary]);
+
+  g.selectAll('.bar').data(sorted).join('rect')
+    .attr('class', 'bar')
+    .attr('y', d => y(d.level))
+    .attr('height', y.bandwidth())
+    .attr('x', 0).attr('width', 0)
+    .attr('fill', (d,i) => colorScale(i)).attr('rx', 3)
+    .style('cursor', 'pointer')
+    .on('mouseover', (e, d) => showTooltip(e,
+      `<div class="tooltip-title">${d.level}</div>
+       <div><b>${d.pct}%</b> da pop. ≥15 anos</div>`))
+    .on('mousemove', moveTooltip)
+    .on('mouseout', hideTooltip)
+    .transition().duration(800).delay((d,i) => i * 70)
+    .attr('width', d => x(d.pct));
+
+  g.selectAll('.bar-label').data(sorted).join('text')
+    .attr('class', 'bar-label')
+    .attr('y', d => y(d.level) + y.bandwidth()/2 + 4)
+    .attr('x', d => x(d.pct) + 5)
+    .attr('fill', C.muted).attr('font-size', '10px')
+    .attr('opacity', 0)
+    .text(d => d.pct + '%')
+    .transition().delay(800).duration(300).attr('opacity', 1);
+
+  g.append('g').attr('class', 'axis').attr('transform', `translate(0,${height})`)
+    .call(d3.axisBottom(x).ticks(4).tickFormat(d => d + '%'));
+  g.append('g').attr('class', 'axis').call(d3.axisLeft(y));
+}
+
+// ─── 5. GDP BAR CHART ────────────────────────────────────────────────────────
+function drawGdpChart() {
+  const container = document.getElementById('gdp-chart');
+  const W = container.getBoundingClientRect().width || 400;
+  const margin = {top: 20, right: 20, bottom: 40, left: 55};
+  const width  = W - margin.left - margin.right;
+  const height = 200;
+
+  const svg = d3.select('#gdp-chart').append('svg')
+    .attr('width', W).attr('height', height + margin.top + margin.bottom);
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  const x = d3.scaleBand().domain(gdpData.map(d => d.year)).range([0, width]).padding(0.28);
+  const y = d3.scaleLinear().domain([0, d3.max(gdpData, d => d.gdp) * 1.15]).range([height, 0]);
+
+  g.append('g').attr('class', 'grid')
+    .call(d3.axisLeft(y).ticks(5).tickSize(-width).tickFormat(''));
+
+  g.selectAll('.bar').data(gdpData).join('rect')
+    .attr('class', 'bar')
+    .attr('x', d => x(d.year))
+    .attr('width', x.bandwidth())
+    .attr('y', height).attr('height', 0)
+    .attr('fill', d => d.year === 2020 ? C.danger : C.accent).attr('rx', 3)
+    .style('cursor', 'pointer')
+    .on('mouseover', (e, d) => showTooltip(e,
+      `<div class="tooltip-title">${d.year}</div>
+       <div>PIB p.c.: <b>€${d.gdp}k</b></div>
+       ${d.year === 2020 ? '<div style="color:#f87171">Impacto COVID-19</div>' : ''}`))
+    .on('mousemove', moveTooltip)
+    .on('mouseout', hideTooltip)
+    .transition().duration(700).delay((d,i) => i * 80).ease(d3.easeBackOut)
+    .attr('y', d => y(d.gdp)).attr('height', d => height - y(d.gdp));
+
+  // Value labels
+  g.selectAll('.val-label').data(gdpData).join('text')
+    .attr('class', 'val-label')
+    .attr('x', d => x(d.year) + x.bandwidth()/2)
+    .attr('y', d => y(d.gdp) - 5)
+    .attr('text-anchor', 'middle')
+    .attr('fill', C.muted).attr('font-size', '10px')
+    .attr('opacity', 0)
+    .text(d => '€' + d.gdp + 'k')
+    .transition().delay(700).duration(300).attr('opacity', 1);
+
+  g.append('g').attr('class', 'axis').attr('transform', `translate(0,${height})`)
+    .call(d3.axisBottom(x).tickFormat(d3.format('d')));
+  g.append('g').attr('class', 'axis')
+    .call(d3.axisLeft(y).ticks(5).tickFormat(d => '€' + d + 'k'));
+}
+
+// ─── 6. WEATHER CHART (mini bar forecast) ────────────────────────────────────
+function drawWeatherForecast(daily) {
+  const container = document.getElementById('weather-widget');
+  const el = container.querySelector('.weather-forecast') || container;
+  const W = (el.getBoundingClientRect().width || 300);
+  const margin = {top: 10, right: 10, bottom: 35, left: 30};
+  const width  = W - margin.left - margin.right;
+  const height = 100;
+
+  const days = daily.time.map((t, i) => ({
+    date: t,
+    max: daily.temperature_2m_max[i],
+    min: daily.temperature_2m_min[i],
+    precip: daily.precipitation_sum[i],
+  }));
+
+  const svg = d3.select(el).select('.forecast-svg')
+    .append('svg')
+    .attr('width', W).attr('height', height + margin.top + margin.bottom);
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  const x = d3.scaleBand().domain(days.map(d => d.date)).range([0, width]).padding(0.25);
+  const y = d3.scaleLinear()
+    .domain([d3.min(days, d => d.min) - 2, d3.max(days, d => d.max) + 2])
+    .range([height, 0]);
+
+  // Min bars (background)
+  g.selectAll('.bar-min').data(days).join('rect')
+    .attr('x', d => x(d.date)).attr('width', x.bandwidth())
+    .attr('y', d => y(d.max)).attr('height', 0)
+    .attr('fill', C.secondary).attr('rx', 2).attr('opacity', 0.5)
+    .transition().duration(600).delay((d,i) => i*60)
+    .attr('height', d => Math.max(0, y(d.min) - y(d.max)));
+
+  // Max bars
+  g.selectAll('.bar-max').data(days).join('rect')
+    .attr('x', d => x(d.date)).attr('width', x.bandwidth())
+    .attr('y', d => y(d.max)).attr('height', 0)
+    .attr('fill', C.primary).attr('rx', 2)
+    .on('mouseover', (e, d) => showTooltip(e,
+      `<div class="tooltip-title">${d.date}</div>
+       <div>Máx: <b>${d.max}°C</b> / Mín: <b>${d.min}°C</b></div>
+       <div>Precip: <b>${d.precip} mm</b></div>`))
+    .on('mousemove', moveTooltip)
+    .on('mouseout', hideTooltip)
+    .style('cursor', 'pointer')
+    .transition().duration(600).delay((d,i) => i*60)
+    .attr('height', d => Math.max(2, y(d.min) - y(d.max)));
+
+  // Day labels
+  g.selectAll('.day-label').data(days).join('text')
+    .attr('class', 'day-label')
+    .attr('x', d => x(d.date) + x.bandwidth()/2)
+    .attr('y', height + 14)
+    .attr('text-anchor', 'middle').attr('fill', C.muted).attr('font-size', '9px')
+    .text(d => {
+      const dt = new Date(d.date);
+      return ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][dt.getDay()];
+    });
+
+  // Temp labels
+  g.selectAll('.temp-label').data(days).join('text')
+    .attr('class', 'temp-label')
+    .attr('x', d => x(d.date) + x.bandwidth()/2)
+    .attr('y', d => y(d.max) - 3)
+    .attr('text-anchor', 'middle').attr('fill', C.primary).attr('font-size', '8px')
+    .text(d => d.max + '°');
+
+  g.append('g').attr('class', 'axis').call(d3.axisLeft(y).ticks(4).tickFormat(d => d + '°'));
+}
+
+// ─── WEATHER CODE → EMOJI ─────────────────────────────────────────────────────
+function weatherEmoji(code) {
+  if (code === 0) return '☀️';
+  if (code <= 2) return '⛅';
+  if (code === 3) return '☁️';
+  if (code <= 48) return '🌫️';
+  if (code <= 57) return '🌦️';
+  if (code <= 67) return '🌧️';
+  if (code <= 77) return '❄️';
+  if (code <= 82) return '🌦️';
+  if (code <= 86) return '🌨️';
+  if (code <= 99) return '⛈️';
+  return '🌡️';
+}
+function weatherDesc(code) {
+  if (code === 0) return 'Céu limpo';
+  if (code <= 2) return 'Parcialmente nublado';
+  if (code === 3) return 'Nublado';
+  if (code <= 48) return 'Neblina / Nevoeiro';
+  if (code <= 57) return 'Chuviscos';
+  if (code <= 67) return 'Chuva';
+  if (code <= 77) return 'Neve';
+  if (code <= 82) return 'Aguaceiros';
+  if (code <= 86) return 'Aguaceiros de neve';
+  if (code <= 99) return 'Trovoada';
+  return 'Indisponível';
+}
+
+// ─── LOAD WEATHER ─────────────────────────────────────────────────────────────
+function loadWeather() {
+  const url = 'https://api.open-meteo.com/v1/forecast?latitude=41.4435&longitude=-8.2975' +
+    '&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m' +
+    '&hourly=temperature_2m,precipitation_probability' +
+    '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum' +
+    '&forecast_days=7&timezone=Europe%2FLisbon';
+
+  fetch(url)
+    .then(r => r.ok ? r.json() : Promise.reject('HTTP ' + r.status))
+    .then(data => {
+      const cur = data.current;
+      const html = `
+        <div class="weather-current">
+          <div class="weather-icon">${weatherEmoji(cur.weather_code)}</div>
+          <div>
+            <div class="weather-temp">${cur.temperature_2m.toFixed(1)}°C</div>
+            <div class="weather-desc">${weatherDesc(cur.weather_code)}</div>
+            <div class="weather-meta">
+              <span>💨 ${cur.wind_speed_10m} km/h</span>
+              <span>💧 ${cur.relative_humidity_2m}%</span>
+            </div>
+          </div>
+        </div>
+        <div class="forecast-svg" style="margin-bottom:4px;"></div>
+        <div style="font-size:0.68rem;color:var(--muted);margin-top:6px;">Previsão 7 dias · Open-Meteo</div>
+      `;
+      document.getElementById('weather-widget').innerHTML = html;
+      setTimeout(() => drawWeatherForecast(data.daily), 50);
+    })
+    .catch(() => {
+      document.getElementById('weather-widget').innerHTML =
+        `<div style="color:var(--muted);font-size:0.85rem;text-align:center;padding:30px 0;">
+          ⚠️ Meteorologia indisponível.<br>
+          <small>Verifique a ligação à internet.</small>
+        </div>`;
+    });
+}
+
+// ─── AMENITY CONFIG ───────────────────────────────────────────────────────────
+const amenityMeta = {
+  school:     {icon:'🏫', label:'Escolas'},
+  hospital:   {icon:'🏥', label:'Hospitais'},
+  pharmacy:   {icon:'💊', label:'Farmácias'},
+  restaurant: {icon:'🍽️', label:'Restaurantes'},
+  bank:       {icon:'🏦', label:'Bancos'},
+  fuel:       {icon:'⛽', label:'Combustível'},
+  library:    {icon:'📚', label:'Bibliotecas'},
+  museum:     {icon:'🏛️', label:'Museus'},
+};
+
+function renderAmenities(counts) {
+  const keys = ['school','hospital','pharmacy','restaurant','bank','fuel','library','museum'];
+  const html = `<div class="amenity-grid">` +
+    keys.map(k => {
+      const m = amenityMeta[k];
+      return `<div class="amenity-item" onclick="openAmenityMap('${k}')" title="Ver ${m.label} no mapa">
+        <div class="amenity-icon">${m.icon}</div>
+        <div class="amenity-count">${counts[k] ?? 0}</div>
+        <div class="amenity-label">${m.label}</div>
+      </div>`;
+    }).join('') +
+    `</div>
+    <div class="amenity-hint">&#128205; Clique em qualquer equipamento para ver a localização no mapa</div>
+    <div style="font-size:0.68rem;color:var(--muted);margin-top:6px;text-align:right;">
+      Fonte: OpenStreetMap · Overpass API · ${new Date().toLocaleString('pt-PT')}
+    </div>`;
+  document.getElementById('amenities-container').innerHTML = html;
+}
+
+// ─── LOAD AMENITIES ───────────────────────────────────────────────────────────
+function loadAmenities() {
+  // area["admin_level"="7"] restricts to the Guimarães municipality polygon (not just the bounding box).
+  // Both node + way are queried; ways use "out center" to get a centroid coordinate.
+  const query = `[out:json][timeout:40];
+area["name"="Guimarães"]["admin_level"="7"]->.gmr;
+(
+  node[amenity=school](area.gmr);
+  way[amenity=school](area.gmr);
+  node[amenity=hospital](area.gmr);
+  way[amenity=hospital](area.gmr);
+  node[amenity=pharmacy](area.gmr);
+  way[amenity=pharmacy](area.gmr);
+  node[amenity=restaurant](area.gmr);
+  way[amenity=restaurant](area.gmr);
+  node[amenity=bank](area.gmr);
+  way[amenity=bank](area.gmr);
+  node[amenity=fuel](area.gmr);
+  way[amenity=fuel](area.gmr);
+  node[amenity=library](area.gmr);
+  way[amenity=library](area.gmr);
+  node[tourism=museum](area.gmr);
+  way[tourism=museum](area.gmr);
+);
+out center;`;
+
+  const url = 'https://overpass-api.de/api/interpreter';
+
+  fetch(url, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: 'data=' + encodeURIComponent(query),
+  })
+  .then(r => r.ok ? r.json() : Promise.reject('HTTP ' + r.status))
+  .then(data => {
+    window._osmElements = data.elements;
+    const counts = {};
+    data.elements.forEach(el => {
+      const a = el.tags.amenity || el.tags.tourism;
+      if (a) counts[a] = (counts[a] || 0) + 1;
+    });
+    if (counts.museum === undefined) counts.museum = 0;
+    renderAmenities({...amenityFallback, ...counts});
+  })
+  .catch(() => {
+    // Fallback
+    renderAmenities(amenityFallback);
+    const note = document.createElement('div');
+    note.style.cssText = 'font-size:0.68rem;color:var(--muted);text-align:right;margin-top:6px;';
+    note.textContent = '⚠️ Dados de fallback (OSM indisponível)';
+    document.getElementById('amenities-container').appendChild(note);
+  });
+}
+
+// ─── KEY FACTS PANEL (inlined in weather card bottom) ─────────────────────────
+// Already handled via weather layout; add facts card below weather
+function injectKeyFacts() {
+  // Add after weather in same card via DOM manipulation — insert as separate section
+  const factsHTML = `
+  <div style="margin-top:18px; border-top: 1px solid var(--border); padding-top:14px;">
+    <div class="card-title" style="margin-bottom:10px;"><span class="dot amber"></span>Factos Principais</div>
+    <ul class="facts-list">
+      <li><span class="fact-label">Fundação da cidade</span><span class="fact-value">878 d.C.</span></li>
+      <li><span class="fact-label">Alcunha</span><span class="fact-value">Cidade Berço</span></li>
+      <li><span class="fact-label">Património UNESCO</span><span class="fact-value">Centro Histórico (2001)</span></li>
+      <li><span class="fact-label">Cap. Cultural Europeia</span><span class="fact-value">2012</span></li>
+      <li><span class="fact-label">Temperatura média anual</span><span class="fact-value">14.2°C</span></li>
+      <li><span class="fact-label">Altitude (sede)</span><span class="fact-value">230 m</span></li>
+    </ul>
+  </div>`;
+
+  // Find the weather card and append
+  const cards = document.querySelectorAll('.card');
+  // Last card in the last row
+  const weatherCard = Array.from(cards).find(c => c.querySelector('#weather-widget'));
+  if (weatherCard) {
+    weatherCard.insertAdjacentHTML('beforeend', factsHTML);
+  }
+}
+
+// ─── AMENITY MAP DRILL-DOWN ───────────────────────────────────────────────────
+let _leafletMap = null;
+let _leafletMarkers = null;
+
+function getElementsForKey(key) {
+  return (window._osmElements || []).filter(el => {
+    if (!el.tags) return false;
+    if (key === 'museum') return el.tags.tourism === 'museum';
+    return el.tags.amenity === key;
+  });
+}
+
+function openAmenityMap(key) {
+  const m = amenityMeta[key];
+  const elements = getElementsForKey(key);
+  const withCoords = elements.filter(el =>
+    (el.lat != null && el.lon != null) || (el.center != null));
+
+  const title = document.getElementById('map-modal-title');
+  title.textContent = `${m.icon} ${m.label} — ${withCoords.length} localiza${withCoords.length !== 1 ? 'ções' : 'ção'}`;
+  document.getElementById('map-modal').classList.add('open');
+
+  setTimeout(() => {
+    // Init map once (timeout gives the browser time to paint the modal before Leaflet measures it)
+    if (!_leafletMap) {
+      _leafletMap = L.map('amenity-map', {zoomControl: true, tap: false}).setView([41.4435, -8.2975], 12);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/">CARTO</a>',
+        maxZoom: 19,
+      }).addTo(_leafletMap);
+      _leafletMarkers = L.layerGroup().addTo(_leafletMap);
+    }
+
+    _leafletMarkers.clearLayers();
+    // Double invalidate: first pass for layout, second inside rAF for render
+    _leafletMap.invalidateSize();
+    requestAnimationFrame(() => _leafletMap.invalidateSize());
+
+    const noData = document.getElementById('map-no-data');
+
+    if (withCoords.length === 0) {
+      noData.classList.add('visible');
+      _leafletMap.setView([41.4435, -8.2975], 12);
+      return;
+    }
+    noData.classList.remove('visible');
+
+    const bounds = [];
+    withCoords.forEach(el => {
+      const name = (el.tags && el.tags.name) ? el.tags.name : m.label;
+      const address = el.tags && el.tags['addr:street']
+        ? `${el.tags['addr:street']}${el.tags['addr:housenumber'] ? ' ' + el.tags['addr:housenumber'] : ''}`
+        : '';
+      const lat = el.lat ?? el.center.lat;
+      const lon = el.lon ?? el.center.lon;
+      const popup = `<b style="color:#1e3a5f">${name}</b>${address ? '<br><span style="color:#64748b">' + address + '</span>' : ''}`;
+      L.circleMarker([lat, lon], {
+        radius: 8,
+        fillColor: '#2563eb',
+        color: '#fff',
+        weight: 2,
+        opacity: 1,
+        fillOpacity: 0.9,
+      }).bindPopup(popup).addTo(_leafletMarkers);
+      bounds.push([lat, lon]);
+    });
+
+    if (bounds.length > 0) {
+      _leafletMap.fitBounds(bounds, {padding: [40, 40], maxZoom: 15});
+    }
+  }, 180);
+}
+
+function closeAmenityMap() {
+  document.getElementById('map-modal').classList.remove('open');
+}
+
+function handleMapModalClick(e) {
+  if (e.target === document.getElementById('map-modal')) closeAmenityMap();
+}
+
+// ESC key closes modal
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeAmenityMap();
+});
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  // Slight delay to let layout settle for getBoundingClientRect
+  setTimeout(() => {
+    drawPopChart();
+    drawDonutChart();
+    drawAgeChart();
+    drawEduChart();
+    drawGdpChart();
+    injectKeyFacts();
+    loadWeather();
+    loadAmenities();
+
+    // 5-min weather refresh
+    setInterval(loadWeather, 5 * 60 * 1000);
+  }, 80);
+});
+
+// Responsive: redraw on resize (debounced)
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    ['pop-chart','donut-chart','age-chart','edu-chart','gdp-chart'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = '';
+    });
+    drawPopChart();
+    drawDonutChart();
+    drawAgeChart();
+    drawEduChart();
+    drawGdpChart();
+    // Weather forecast redrawn only if data available
+    const ww = document.getElementById('weather-widget');
+    const fsvg = ww && ww.querySelector('.forecast-svg');
+    if (fsvg) fsvg.innerHTML = '';
+  }, 250);
+});
+</script>
+</body>
+</html>
